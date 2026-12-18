@@ -8,7 +8,7 @@ I declare the `IsoTiles` package, which needs Bloc, and the `IsoTiles-Tests` pac
 ```
 Metacello new
 	baseline: 'IsoTiles';
-	repository: 'github://ducasse/isotiles:master/src';
+	repository: 'github://Ducasse/IsoTiles:master/src';
 	load
 ```
 
