@@ -1,0 +1,63 @@
+# IsoTiles
+
+A small isometric tile rendering system for [Pharo](https://pharo.org), built on
+[Bloc](https://github.com/pharo-graphics/Bloc).
+
+![A tactics battle arena rendered with IsoTiles](doc/arena.png)
+
+IsoTiles draws a tile map in isometric projection: cells with terrain kinds and heights,
+entities standing on them as extruded boxes, and a badge (text and color) above each entity.
+The view pans by dragging and zooms with the mouse wheel around the pointer.
+
+## Loading
+
+```smalltalk
+Metacello new
+	baseline: 'IsoTiles';
+	repository: 'github://Ducasse/IsoTiles:master/src';
+	load
+```
+
+This loads Bloc `v3.2.0` as a dependency. Groups: `Core` (the code only), `Tests`, and
+`default` (both).
+
+## Trying it
+
+```smalltalk
+"The arena in a Bloc space: drag to pan, mouse wheel to zoom."
+IsoMapView exampleArena.
+
+"The same map as a static picture."
+IsoMapElement exampleArena.
+```
+
+## Building a map
+
+```smalltalk
+| map |
+map := IsoMap new extent: 8 @ 8.
+map fill: (0 @ 3 corner: 7 @ 3) with: #water.
+map raise: (5 @ 5 corner: 6 @ 6) to: 3.
+map addEntity: (IsoEntity new
+		 name: 'Knight';
+		 position: 2 @ 5;
+		 height: 26;
+		 color: Color blue;
+		 badgeText: 'Knight  HP 48';
+		 yourself).
+(IsoMapView new map: map; yourself) openInSpace
+```
+
+Terrain kinds and their colors are listed in `IsoMapElement class>>terrainColors`.
+
+## Main classes
+
+| Class | Role |
+|---|---|
+| `IsoProjection` | Converts grid coordinates to screen coordinates and back |
+| `IsoMap` | The model: terrain kinds, cell heights and entities |
+| `IsoEntity` | A unit, building or prop, with a footprint, a height and a badge |
+| `IsoMapElement` | The Bloc element that draws a map in painter's order |
+| `IsoMapView` | A viewport that pans and zooms an `IsoMapElement` |
+
+How the projection works is explained in [doc/Projection.md](doc/Projection.md).
