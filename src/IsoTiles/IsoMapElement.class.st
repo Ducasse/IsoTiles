@@ -40,7 +40,9 @@ Class {
 		'selectedEntity',
 		'hoverMarker',
 		'selectionMarker',
-		'selectionAction'
+		'selectionAction',
+		'badgeCount',
+		'topFaces'
 	],
 	#category : 'IsoTiles',
 	#package : 'IsoTiles'
@@ -102,7 +104,7 @@ IsoMapElement >> addBadgeFor: anEntity [
 
 { #category : 'building' }
 IsoMapElement >> addColumn: aCell [
-	"Add a cell as a column: its left and right side faces down to the ground, then its top diamond."
+	"Add a cell as a column: its left and right side faces down to the ground, then its top diamond, remembered for the hover marker."
 
 	| corners up color |
 	corners := projection cornersOfCell: aCell.
@@ -122,7 +124,8 @@ IsoMapElement >> addColumn: aCell [
 			(corners at: 2).
 			(corners at: 3) }
 		color: (Color r: 0.33 g: 0.26 b: 0.2).
-	self addPolygon: (corners collect: [ :p | p + up ]) color: color
+	self addPolygon: (self topOfCell: aCell) color: color.
+	topFaces at: aCell put: self children last
 ]
 
 { #category : 'building' }
@@ -159,6 +162,13 @@ IsoMapElement >> addEntityBox: anEntity [
 			(front + up).
 			(left + up) }
 		color: anEntity color
+]
+
+{ #category : 'selection' }
+IsoMapElement >> addMarker: anElement [
+	"Add a hover or selection marker above the map and the entities but below the badges, so labels stay readable."
+
+	self addChild: anElement at: self childrenCount - badgeCount + 1
 ]
 
 { #category : 'building' }
@@ -200,9 +210,22 @@ IsoMapElement >> entityAt: aPoint [
 		  ifNone: [ nil ]
 ]
 
+{ #category : 'building' }
+IsoMapElement >> fitToMap [
+	"Place the projection origin and size myself so the whole map, its highest column and its badges fit."
+
+	| halfWidth halfHeight span top |
+	halfWidth := projection tileWidth / 2.
+	halfHeight := projection tileHeight / 2.
+	span := map extent x + map extent y.
+	top := map maxHeight * levelHeight.
+	projection origin: map extent y * halfWidth + 20 @ (top + 70).
+	self extent: span * halfWidth + 40 @ (span * halfHeight + top + 100)
+]
+
 { #category : 'selection' }
 IsoMapElement >> hoverCell: aCellOrNil [
-	"Highlight the top face of a cell, or remove the highlight when given nil."
+	"Highlight the top face of a cell, or remove the highlight when given nil. The highlight sits right above that face, so what stands in front of the cell still covers it."
 
 	aCellOrNil = hoveredCell ifTrue: [ ^ self ].
 	hoveredCell := aCellOrNil.
@@ -213,7 +236,13 @@ IsoMapElement >> hoverCell: aCellOrNil [
 		               background: (Color yellow alpha: 0.35);
 		               border: (BlBorder paint: Color yellow width: 1);
 		               yourself.
-	self addChild: hoverMarker
+	self addChild: hoverMarker at: (self children indexOf: (topFaces at: aCellOrNil)) + 1
+]
+
+{ #category : 'accessing' }
+IsoMapElement >> hoverMarker [
+
+	^ hoverMarker
 ]
 
 { #category : 'accessing' }
@@ -293,22 +322,27 @@ IsoMapElement >> projection [
 IsoMapElement >> rebuild [
 	"Recreate my children in painter's order: each cell column back to front, the entities standing in front of it right after it, and all badges last. Hover and selection are cleared."
 
-	| w h span maxLevel |
 	self removeChildren.
+	self resetPicking.
+	self fitToMap.
+	map cellsDo: [ :cell |
+		self addColumn: cell.
+		(map entitiesAt: cell) do: [ :each | self addEntityBox: each ] ].
+	map entitiesInDrawOrder do: [ :each |
+		each hasBadge ifTrue: [
+			self addBadgeFor: each.
+			badgeCount := badgeCount + 1 ] ]
+]
+
+{ #category : 'building' }
+IsoMapElement >> resetPicking [
+
 	hoveredCell := nil.
 	selectedEntity := nil.
 	hoverMarker := nil.
 	selectionMarker := nil.
-	w := projection tileWidth.
-	h := projection tileHeight.
-	span := map extent x + map extent y.
-	maxLevel := map maxHeight.
-	projection origin: map extent y * (w / 2) + 20 @ (maxLevel * levelHeight + 70).
-	self extent: span * (w / 2) + 40 @ (span * (h / 2) + (maxLevel * levelHeight) + 100).
-	map cellsDo: [ :cell |
-		self addColumn: cell.
-		(map entitiesAt: cell) do: [ :each | self addEntityBox: each ] ].
-	map entitiesInDrawOrder do: [ :each | each hasBadge ifTrue: [ self addBadgeFor: each ] ]
+	badgeCount := 0.
+	topFaces := Dictionary new
 ]
 
 { #category : 'selection' }
@@ -323,7 +357,7 @@ IsoMapElement >> selectEntity: anEntityOrNil [
 		selectionMarker := (self polygonElement: (self silhouetteOfEntity: anEntityOrNil))
 			                   border: (BlBorder paint: Color white width: 2);
 			                   yourself.
-		self addChild: selectionMarker ].
+		self addMarker: selectionMarker ].
 	selectionAction value: anEntityOrNil
 ]
 
@@ -331,6 +365,12 @@ IsoMapElement >> selectEntity: anEntityOrNil [
 IsoMapElement >> selectedEntity [
 
 	^ selectedEntity
+]
+
+{ #category : 'accessing' }
+IsoMapElement >> selectionMarker [
+
+	^ selectionMarker
 ]
 
 { #category : 'geometry' }

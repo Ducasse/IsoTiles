@@ -82,6 +82,16 @@ IsoMapElementPickingTest >> testEntityAt [
 ]
 
 { #category : 'tests' }
+IsoMapElementPickingTest >> testHoverIsDrawnBelowEntityInFront [
+	"Hovering the cell behind a unit must not paint over the unit."
+
+	| knightRoof |
+	element hoverCell: 0 @ 1.
+	knightRoof := element children detect: [ :child | child background paint color = map entities first color ].
+	self assert: (element children indexOf: element hoverMarker) < (element children indexOf: knightRoof)
+]
+
+{ #category : 'tests' }
 IsoMapElementPickingTest >> testMouseMoveHoversCell [
 
 	element eventSimulator mouseMoveAt: (self centerOfTop: 2 @ 3).
@@ -122,4 +132,20 @@ IsoMapElementPickingTest >> testRaisedCellHidesCellBehind [
 	map heightAt: 2 @ 2 put: 1.
 	element map: map.
 	self assert: (element cellAt: element projection origin + offset) equals: 1 @ 1
+]
+
+{ #category : 'tests' }
+IsoMapElementPickingTest >> testSelectionIsDrawnBelowBadges [
+	"The selection outline goes under the badges so the selected unit's label stays readable."
+
+	| knight markerIndex |
+	knight := map entities first.
+	knight badgeText: 'Knight'.
+	element map: map.
+	element hoverCell: 0 @ 0.
+	element selectEntity: knight.
+	markerIndex := element children indexOf: element selectionMarker.
+	self assert: markerIndex equals: element childrenCount - 1.
+	self assert: element children last class equals: BlElement.
+	self assert: element children last children first class equals: BlTextElement
 ]
