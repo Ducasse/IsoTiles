@@ -52,7 +52,9 @@ IsoMapElementPickingTest >> testCellAtFlatMap [
 
 { #category : 'tests' }
 IsoMapElementPickingTest >> testClickOnGroundClearsSelection [
+	"A click on a cell the selected unit cannot reach clears the selection."
 
+	map entities first moveRange: 1.
 	element selectEntity: map entities first.
 	element eventSimulator clickAt: (self centerOfTop: 3 @ 3).
 	space settle.

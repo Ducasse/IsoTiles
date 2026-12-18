@@ -35,7 +35,7 @@ Class {
 
 { #category : 'examples' }
 IsoMapView class >> exampleArena [
-	"The arena in a space: drag to pan, mouse wheel to zoom around the pointer."
+	"The arena in a space: drag to pan, mouse wheel to zoom around the pointer, click a unit to see where it can go and a lit cell to walk it there."
 
 	<example>
 	| space view |
@@ -44,7 +44,7 @@ IsoMapView class >> exampleArena [
 		c horizontal matchParent.
 		c vertical matchParent ].
 	space := BlSpace new.
-	space title: 'Iso arena - drag to pan, wheel to zoom'.
+	space title: 'Iso arena - drag to pan, wheel to zoom, click to move'.
 	space extent: 900 @ 600.
 	space root addChild: view.
 	^ space show

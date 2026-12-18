@@ -1,7 +1,7 @@
 "
 I represent an object standing on an isometric map: a unit, a building, a prop.
 
-I occupy a rectangle of grid cells (`position` and `footprint`) and rise `height` pixels above the highest of them. I may carry a badge shown above me: a `badgeText` (for instance 'Knight  HP 48') outlined with a `badgeColor`, which defaults to my own color.
+I occupy a rectangle of grid cells (`position` and `footprint`) and rise `height` pixels above the highest of them. I can walk `moveRange` cells per move and climb or drop `jump` height levels per step (4 and 1 by default; see `IsoMap>>pathsFor:`). I may carry a badge shown above me: a `badgeText` (for instance 'Knight  HP 48') outlined with a `badgeColor`, which defaults to my own color.
 
 ## Examples
 
@@ -32,7 +32,9 @@ Class {
 		'height',
 		'color',
 		'badgeColor',
-		'badgeText'
+		'badgeText',
+		'moveRange',
+		'jump'
 	],
 	#category : 'IsoTiles',
 	#package : 'IsoTiles'
@@ -150,7 +152,35 @@ IsoEntity >> initialize [
 	position := 0 @ 0.
 	footprint := 1 @ 1.
 	height := 20.
-	color := Color gray
+	color := Color gray.
+	moveRange := 4.
+	jump := 1
+]
+
+{ #category : 'accessing' }
+IsoEntity >> jump [
+	"Answer how many height levels I can climb or drop in one step."
+
+	^ jump
+]
+
+{ #category : 'accessing' }
+IsoEntity >> jump: anInteger [
+
+	jump := anInteger
+]
+
+{ #category : 'accessing' }
+IsoEntity >> moveRange [
+	"Answer how many cells I can walk in one move."
+
+	^ moveRange
+]
+
+{ #category : 'accessing' }
+IsoEntity >> moveRange: anInteger [
+
+	moveRange := anInteger
 ]
 
 { #category : 'accessing' }
@@ -163,6 +193,14 @@ IsoEntity >> name [
 IsoEntity >> name: aString [
 
 	name := aString
+]
+
+{ #category : 'testing' }
+IsoEntity >> occupies: aCell [
+	"Answer whether aCell is under my footprint."
+
+	^ (aCell x between: position x and: position x + footprint x - 1) and: [
+		  aCell y between: position y and: position y + footprint y - 1 ]
 ]
 
 { #category : 'accessing' }

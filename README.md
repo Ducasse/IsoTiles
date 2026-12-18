@@ -9,7 +9,8 @@ IsoTiles draws a tile map in isometric projection: cells with terrain kinds and 
 entities standing on them as extruded boxes, and a badge (text and color) above each entity.
 The view pans by dragging and zooms with the mouse wheel around the pointer. Moving the mouse
 highlights the cell under it, and clicking selects a unit; picking takes tile heights, zoom and
-pan into account.
+pan into account. A selected unit shows the cells it can reach (within its move range, not
+across water, and climbing at most its jump in height); clicking one walks the unit there.
 
 ## Loading
 
@@ -26,7 +27,8 @@ This loads Bloc `v3.2.0` as a dependency. Groups: `Core` (the code only), `Tests
 ## Trying it
 
 ```smalltalk
-"The arena in a Bloc space: drag to pan, mouse wheel to zoom."
+"The arena in a Bloc space: drag to pan, mouse wheel to zoom,
+ click a unit to see where it can go, click a lit cell to move it."
 IsoMapView exampleArena.
 
 "The same map as a static picture."
@@ -46,6 +48,8 @@ map addEntity: (IsoEntity new
 		 height: 26;
 		 color: Color blue;
 		 badgeText: 'Knight  HP 48';
+		 moveRange: 3;
+		 jump: 1;
 		 yourself).
 view := IsoMapView new map: map; yourself.
 view openInSpace

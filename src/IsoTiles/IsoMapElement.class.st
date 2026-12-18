@@ -1,7 +1,7 @@
 "
 I am a Bloc element that draws an `IsoMap` in isometric projection: each cell as a column (two side faces and a coloured top raised by its height), the entities as extruded boxes standing on the cells, and a badge above each entity that has one.
 
-I also pick: moving the mouse highlights the cell under it (`hoveredCell`), and clicking selects the entity under it (`selectedEntity`), or clears the selection when clicking the ground.
+I also pick: moving the mouse highlights the cell under it (`hoveredCell`), and clicking selects the entity under it (`selectedEntity`), or clears the selection when clicking the ground. A selected unit shows the cells it can reach; clicking one walks the unit there along the shortest path, one cell every `stepDuration`.
 
 ## Examples
 
@@ -21,11 +21,13 @@ IsoMapElement exampleArena
 
 1. Client code creates me and sends `map:`, which rebuilds all my children and clears hover and selection.
 2. After changing the map (terrain, heights or badges), send `map:` again to redraw.
-3. To react to clicks, send `whenSelectionChangedDo:` with a block taking the selected entity or nil; `selectEntity:` and `hoverCell:` also drive the selection from code.
+3. `moveSelectedEntityTo:` moves the selected unit from code; `stepDuration:` sets the pace (zero moves at once). Clicks are ignored while a unit walks (`isMoving`).
+4. To react to clicks, send `whenSelectionChangedDo:` with a block taking the selected entity or nil; `selectEntity:` and `hoverCell:` also drive the selection from code.
 
 ## Implementation Notes
 
 - The child count grows with the number of cells (3 per cell plus 3 per entity); fine for a few thousand cells. Large maps should draw the terrain into one cached element.
+- A walking unit is redrawn with a full `rebuild` at each step (`redrawKeepingSelection`), so the drawing order stays right as it passes in front of or behind columns. That is cheap on small maps (a few ms on the arena) but slow on big ones (about 350 ms per step at 100x100).
 - `cellAt:` tests every cell, which is linear in the map size; fine for mouse moves on small maps.
 - Panning an `IsoMapView` by dragging does not change the selection: Bloc turns the mouse-up that ends a drag into a drag end, not a click (`BlMouseProcessor>>handleMouseUp:`).
 "
@@ -43,7 +45,11 @@ Class {
 		'selectionAction',
 		'badgeCount',
 		'topFaces',
-		'pendingChildren'
+		'pendingChildren',
+		'reachPaths',
+		'reachMarkers',
+		'stepDuration',
+		'isMoving'
 	],
 	#category : 'IsoTiles',
 	#package : 'IsoTiles'
@@ -198,6 +204,26 @@ IsoMapElement >> cellAt: aPoint [
 	^ hit
 ]
 
+{ #category : 'movement' }
+IsoMapElement >> clearReach [
+
+	reachMarkers do: [ :each | each removeFromParent ].
+	reachMarkers := OrderedCollection new.
+	reachPaths := Dictionary new
+]
+
+{ #category : 'event handling' }
+IsoMapElement >> clickAt: aPoint [
+	"A click on a unit selects it; on a cell the selected unit can reach, moves it there; anywhere else clears the selection. Clicks are ignored while a unit moves."
+
+	| cell |
+	isMoving ifTrue: [ ^ self ].
+	(self entityAt: aPoint) ifNotNil: [ :entity | ^ self selectEntity: entity ].
+	cell := self cellAt: aPoint.
+	(cell isNotNil and: [ self reachableCells includes: cell ]) ifTrue: [ ^ self moveSelectedEntityTo: cell ].
+	self selectEntity: nil
+]
+
 { #category : 'colors' }
 IsoMapElement >> colorOfTerrain: aSymbol at: aCell [
 	"Answer the fill color of a terrain kind, slightly checkered so cells stay readable."
@@ -266,11 +292,19 @@ IsoMapElement >> initialize [
 	projection := IsoProjection new.
 	levelHeight := 14.
 	selectionAction := [ :entity |  ].
+	stepDuration := 150 milliSeconds.
+	isMoving := false.
 	self background: (Color r: 0.16 g: 0.17 b: 0.22).
 	self
 		addEventHandlerOn: BlMouseMoveEvent do: [ :event | self hoverCell: (self cellAt: event localPosition) ];
 		addEventHandlerOn: BlMouseLeaveEvent do: [ :event | self hoverCell: nil ];
-		addEventHandlerOn: BlClickEvent do: [ :event | self selectEntity: (self entityAt: event localPosition) ]
+		addEventHandlerOn: BlClickEvent do: [ :event | self clickAt: event localPosition ]
+]
+
+{ #category : 'accessing' }
+IsoMapElement >> isMoving [
+
+	^ isMoving
 ]
 
 { #category : 'converting' }
@@ -292,6 +326,17 @@ IsoMapElement >> map: anIsoMap [
 
 	map := anIsoMap.
 	self rebuild
+]
+
+{ #category : 'movement' }
+IsoMapElement >> moveSelectedEntityTo: aCell [
+	"Walk the selected unit to aCell along the shortest path, one cell per step."
+
+	| path |
+	path := reachPaths at: aCell.
+	isMoving := true.
+	self clearReach.
+	self walk: selectedEntity along: path allButFirst
 ]
 
 { #category : 'geometry' }
@@ -326,6 +371,13 @@ IsoMapElement >> projection [
 	^ projection
 ]
 
+{ #category : 'accessing' }
+IsoMapElement >> reachableCells [
+	"Answer the cells the selected unit can move to, as shown in blue."
+
+	^ reachPaths keys reject: [ :cell | selectedEntity isNotNil and: [ cell = selectedEntity position ] ]
+]
+
 { #category : 'building' }
 IsoMapElement >> rebuild [
 	"Recreate my children in painter's order: each cell column back to front, the entities standing in front of it right after it, and all badges last. Hover and selection are cleared. The pieces are collected first and added in one addChildren:, since adding them one by one copies the children array each time."
@@ -348,29 +400,36 @@ IsoMapElement >> rebuild [
 ]
 
 { #category : 'building' }
+IsoMapElement >> redrawKeepingSelection [
+	"Rebuild after the map changed, keeping the hovered cell and the selected entity."
+
+	| selected hovered |
+	selected := selectedEntity.
+	hovered := hoveredCell.
+	self rebuild.
+	self hoverCell: hovered.
+	self showSelection: selected
+]
+
+{ #category : 'building' }
 IsoMapElement >> resetPicking [
 
 	hoveredCell := nil.
 	selectedEntity := nil.
 	hoverMarker := nil.
 	selectionMarker := nil.
+	reachPaths := Dictionary new.
+	reachMarkers := OrderedCollection new.
 	badgeCount := 0.
 	topFaces := Dictionary new
 ]
 
 { #category : 'selection' }
 IsoMapElement >> selectEntity: anEntityOrNil [
-	"Outline an entity as selected, or clear the selection when given nil, and tell the selection action."
+	"Select an entity, showing its outline and the cells it can reach, or clear the selection when given nil, and tell the selection action."
 
 	anEntityOrNil = selectedEntity ifTrue: [ ^ self ].
-	selectedEntity := anEntityOrNil.
-	selectionMarker ifNotNil: [ :m | m removeFromParent ].
-	selectionMarker := nil.
-	anEntityOrNil ifNotNil: [
-		selectionMarker := (self polygonElement: (self silhouetteOfEntity: anEntityOrNil))
-			                   border: (BlBorder paint: Color white width: 2);
-			                   yourself.
-		self addMarker: selectionMarker ].
+	self showSelection: anEntityOrNil.
 	selectionAction value: anEntityOrNil
 ]
 
@@ -384,6 +443,37 @@ IsoMapElement >> selectedEntity [
 IsoMapElement >> selectionMarker [
 
 	^ selectionMarker
+]
+
+{ #category : 'movement' }
+IsoMapElement >> showReachOf: anEntity [
+	"Tint the top face of each cell anEntity can move to, right above that face so what stands in front still covers it."
+
+	reachPaths := map pathsFor: anEntity.
+	reachMarkers := self reachableCells collect: [ :cell |
+		                | marker |
+		                marker := (self polygonElement: (self topOfCell: cell))
+			                          background: (Color white alpha: 0.3);
+			                          border: (BlBorder paint: (Color white alpha: 0.7) width: 1);
+			                          yourself.
+		                self addChild: marker at: (self children indexOf: (topFaces at: cell)) + 1.
+		                marker ]
+]
+
+{ #category : 'selection' }
+IsoMapElement >> showSelection: anEntityOrNil [
+	"Draw the selection outline and the reachable cells of anEntityOrNil, replacing the previous ones, without telling the selection action."
+
+	selectedEntity := anEntityOrNil.
+	selectionMarker ifNotNil: [ :m | m removeFromParent ].
+	selectionMarker := nil.
+	self clearReach.
+	anEntityOrNil ifNil: [ ^ self ].
+	selectionMarker := (self polygonElement: (self silhouetteOfEntity: anEntityOrNil))
+		                   border: (BlBorder paint: Color white width: 2);
+		                   yourself.
+	self addMarker: selectionMarker.
+	isMoving ifFalse: [ self showReachOf: anEntityOrNil ]
 ]
 
 { #category : 'geometry' }
@@ -420,6 +510,13 @@ IsoMapElement >> silhouetteOfEntity: anEntity [
 		  ((projection gridToScreen: p + (0 @ f y)) + base + up) }
 ]
 
+{ #category : 'accessing' }
+IsoMapElement >> stepDuration: aDuration [
+	"Set how long a moving unit stays on each cell of its path. Zero moves it at once."
+
+	stepDuration := aDuration
+]
+
 { #category : 'geometry' }
 IsoMapElement >> topOfCell: aCell [
 	"Answer the four screen corners (top, right, bottom, left) of the top face of a cell column."
@@ -427,6 +524,23 @@ IsoMapElement >> topOfCell: aCell [
 	| up |
 	up := self lift: (map heightAt: aCell).
 	^ (projection cornersOfCell: aCell) collect: [ :p | p + up ]
+]
+
+{ #category : 'movement' }
+IsoMapElement >> walk: anEntity along: cells [
+	"Put anEntity on the first of cells and redraw, then go on with the rest after stepDuration; at the end, show its new reach."
+
+	cells ifEmpty: [
+		isMoving := false.
+		^ self showSelection: anEntity ].
+	anEntity position: cells first.
+	self redrawKeepingSelection.
+	(stepDuration isZero or: [ self isAttachedToSceneGraph not ]) ifTrue: [ ^ self walk: anEntity along: cells allButFirst ].
+	(BlDelayedTaskAction new
+		 element: self;
+		 delay: stepDuration;
+		 action: [ self walk: anEntity along: cells allButFirst ];
+		 yourself) start
 ]
 
 { #category : 'selection' }
