@@ -27,7 +27,7 @@ IsoMapElement exampleArena
 
 - The child count grows with the number of cells (3 per cell plus 3 per entity); fine for a few thousand cells. Large maps should draw the terrain into one cached element.
 - `cellAt:` tests every cell, which is linear in the map size; fine for mouse moves on small maps.
-- In an `IsoMapView`, releasing a drag also counts as a click, so panning ends by selecting what is under the mouse.
+- Panning an `IsoMapView` by dragging does not change the selection: Bloc turns the mouse-up that ends a drag into a drag end, not a click (`BlMouseProcessor>>handleMouseUp:`).
 "
 Class {
 	#name : 'IsoMapElement',
