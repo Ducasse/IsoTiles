@@ -149,6 +149,13 @@ IsoMap >> entitiesAt: aGridPoint [
 ]
 
 { #category : 'accessing' }
+IsoMap >> entitiesByFrontCell [
+	"Answer a dictionary from cell to the entities whose front cell it is. Renderers build it once per redraw instead of asking entitiesAt: for every cell."
+
+	^ entities groupedBy: [ :each | each frontCell ]
+]
+
+{ #category : 'accessing' }
 IsoMap >> entitiesInDrawOrder [
 	"Answer my entities back to front, the order a painter draws them."
 

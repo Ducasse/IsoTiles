@@ -42,7 +42,8 @@ Class {
 		'selectionMarker',
 		'selectionAction',
 		'badgeCount',
-		'topFaces'
+		'topFaces',
+		'pendingChildren'
 	],
 	#category : 'IsoTiles',
 	#package : 'IsoTiles'
@@ -99,7 +100,7 @@ IsoMapElement >> addBadgeFor: anEntity [
 			 yourself).
 	top := (projection gridToScreen: anEntity position + (anEntity footprint / 2)) + (self lift: (map baseHeightOf: anEntity)).
 	badge position: top - (width / 2 @ (anEntity height + 30)).
-	self addChild: badge
+	self addPiece: badge
 ]
 
 { #category : 'building' }
@@ -124,8 +125,7 @@ IsoMapElement >> addColumn: aCell [
 			(corners at: 2).
 			(corners at: 3) }
 		color: (Color r: 0.33 g: 0.26 b: 0.2).
-	self addPolygon: (self topOfCell: aCell) color: color.
-	topFaces at: aCell put: self children last
+	topFaces at: aCell put: (self addPolygon: (self topOfCell: aCell) color: color)
 ]
 
 { #category : 'building' }
@@ -172,12 +172,20 @@ IsoMapElement >> addMarker: anElement [
 ]
 
 { #category : 'building' }
-IsoMapElement >> addPolygon: points color: aColor [
-	"Add a child filling the polygon of screen points with aColor."
+IsoMapElement >> addPiece: anElement [
+	"Add a drawn piece: collect it while rebuilding, add it at once otherwise."
 
-	self addChild: ((self polygonElement: points)
-		 background: aColor;
-		 yourself)
+	pendingChildren ifNil: [ self addChild: anElement ] ifNotNil: [ :pending | pending add: anElement ].
+	^ anElement
+]
+
+{ #category : 'building' }
+IsoMapElement >> addPolygon: points color: aColor [
+	"Add a piece filling the polygon of screen points with aColor, and answer it."
+
+	^ self addPiece: ((self polygonElement: points)
+		   background: aColor;
+		   yourself)
 ]
 
 { #category : 'picking' }
@@ -320,18 +328,23 @@ IsoMapElement >> projection [
 
 { #category : 'building' }
 IsoMapElement >> rebuild [
-	"Recreate my children in painter's order: each cell column back to front, the entities standing in front of it right after it, and all badges last. Hover and selection are cleared."
+	"Recreate my children in painter's order: each cell column back to front, the entities standing in front of it right after it, and all badges last. Hover and selection are cleared. The pieces are collected first and added in one addChildren:, since adding them one by one copies the children array each time."
 
+	| byFrontCell |
 	self removeChildren.
 	self resetPicking.
 	self fitToMap.
+	pendingChildren := OrderedCollection new.
+	byFrontCell := map entitiesByFrontCell.
 	map cellsDo: [ :cell |
 		self addColumn: cell.
-		(map entitiesAt: cell) do: [ :each | self addEntityBox: each ] ].
+		(byFrontCell at: cell ifAbsent: [ #(  ) ]) do: [ :each | self addEntityBox: each ] ].
 	map entitiesInDrawOrder do: [ :each |
 		each hasBadge ifTrue: [
 			self addBadgeFor: each.
-			badgeCount := badgeCount + 1 ] ]
+			badgeCount := badgeCount + 1 ] ].
+	self addChildren: pendingChildren.
+	pendingChildren := nil
 ]
 
 { #category : 'building' }
