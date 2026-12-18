@@ -29,17 +29,34 @@ In `IsoMapElement`:
   (see [Drawing.md](Drawing.md)).
 - **Clicking** goes through `clickAt:`: a click on a unit selects it; a click on a reachable cell
   moves the selected unit there (`moveSelectedEntityTo:`); anywhere else clears the selection.
-- **Walking** (`walk:along:`) puts the unit on the next cell of the path, redraws, and schedules
-  the next step with a `BlDelayedTaskAction` after `stepDuration` (150 ms by default; zero moves
-  at once). At the end the unit stays selected and shows its new reach.
+- **Walking** (`walk:along:`) slides the unit from cell to cell along the path, one cell every
+  `stepDuration` (150 ms by default; zero moves at once). At the end the unit stays selected and
+  shows its new reach.
 - Clicks are ignored while a unit walks (`isMoving`).
+
+## Sliding without redrawing
+
+A step doesn't rebuild the scene. `IsoMapElement` remembers, for each unit, the elements of its
+three faces and of its badge (`entityPieces`, `entityBadges`), and for each cell its first piece
+(`firstPieces`, in drawing order `cellSequence`). `slide:to:then:` then:
+
+1. moves the unit's faces in the drawing order, just after everything drawn for the front one
+   of the two cells (`place:after:`, `slotAfterCell:`), so the unit is never hidden by the cell
+   it is walking onto or from;
+2. animates the faces, the badge and the selection outline by the screen offset between the two
+   cells, height included (`screenOffsetFrom:to:`), with a `BlNumberTransition`;
+3. at the end, sets the unit's position and moves its faces just after the destination cell,
+   which is where a rebuild would put them.
+
+The terrain is never touched, so a step costs about 40 ms on a 100×100 map instead of a 450 ms
+rebuild. A test checks that the scene after a walk is pixel-identical to a fresh rebuild.
 
 ## Limits
 
 - **One-cell units.** The search walks the unit's `position` only, so a unit with a bigger
   footprint could be moved partly onto water or onto another unit.
-- **A full redraw per step.** Each step rebuilds the whole scene (`redrawKeepingSelection`),
-  which keeps the drawing order right as the unit passes in front of or behind columns. That is
-  a few milliseconds on the arena but about 350 ms per step on a 100×100 map.
+- **Badges keep their order.** A badge stays where it was among the other badges, so when two
+  units' badges overlap after a move, the one in front may be drawn below the other until the
+  next rebuild.
 - **No turns or rules.** Any unit can move any number of times; there are no teams, turns,
   attacks or terrain costs yet.

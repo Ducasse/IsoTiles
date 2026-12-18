@@ -50,6 +50,10 @@ fills it.
 - **Hover**: `IsoMapElement>>hoverCell:` inserts a translucent yellow diamond right after that
   cell's top face. Units and columns in front still cover it.
 - **Selection**: `IsoMapElement>>selectEntity:` inserts a white outline just below the badges.
+- **Reach**: selecting a unit inserts a light tint right after the top face of each cell it can
+  reach.
+- **Movement**: a walking unit's faces are moved in the children order and slid on screen;
+  nothing else is redrawn (see [Movement.md](Movement.md)).
 - **Zoom and pan**: `IsoMapView` only moves and scales the whole element. Nothing is redrawn
   piece by piece.
 
