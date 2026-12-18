@@ -1,6 +1,8 @@
 "
 I am a Bloc element that draws an `IsoMap` in isometric projection: each cell as a column (two side faces and a coloured top raised by its height), the entities as extruded boxes standing on the cells, and a badge above each entity that has one.
 
+I also pick: moving the mouse highlights the cell under it (`hoveredCell`), and clicking selects the entity under it (`selectedEntity`), or clears the selection when clicking the ground.
+
 ## Examples
 
 ```
@@ -10,17 +12,22 @@ IsoMapElement exampleArena
 ## Design Rationale
 
 - Every face and badge is a child `BlElement` with a polygon geometry. Children are added in painter's order (cell columns back to front, each followed by the entities standing in front of it, badges last) so no explicit z-index is needed and badges always stay on top.
-- Building children rather than drawing on a canvas keeps the code independent from the Bloc canvas backend and makes each piece pickable later.
+- Building children rather than drawing on a canvas keeps the code independent from the Bloc canvas backend.
+- Picking is geometric, not based on which child Bloc hit: `cellAt:` and `entityAt:` test the screen silhouette of each column or box and keep the frontmost one, so a raised column hides the cells behind it, as it does on screen.
+- Mouse positions come from `BlMouseEvent>>localPosition`, which undoes my transformation, so picking stays right when an `IsoMapView` zooms and pans me.
 - Terrain colors come from `IsoMapElement class>>terrainColors`; an unknown kind is drawn magenta so it shows up.
 
 ## Usage
 
-1. Client code creates me and sends `map:`, which rebuilds all my children.
+1. Client code creates me and sends `map:`, which rebuilds all my children and clears hover and selection.
 2. After changing the map (terrain, heights or badges), send `map:` again to redraw.
+3. To react to clicks, send `whenSelectionChangedDo:` with a block taking the selected entity or nil; `selectEntity:` and `hoverCell:` also drive the selection from code.
 
 ## Implementation Notes
 
 - The child count grows with the number of cells (3 per cell plus 3 per entity); fine for a few thousand cells. Large maps should draw the terrain into one cached element.
+- `cellAt:` tests every cell, which is linear in the map size; fine for mouse moves on small maps.
+- In an `IsoMapView`, releasing a drag also counts as a click, so panning ends by selecting what is under the mouse.
 "
 Class {
 	#name : 'IsoMapElement',
@@ -28,7 +35,12 @@ Class {
 	#instVars : [
 		'map',
 		'projection',
-		'levelHeight'
+		'levelHeight',
+		'hoveredCell',
+		'selectedEntity',
+		'hoverMarker',
+		'selectionMarker',
+		'selectionAction'
 	],
 	#category : 'IsoTiles',
 	#package : 'IsoTiles'
@@ -153,14 +165,19 @@ IsoMapElement >> addEntityBox: anEntity [
 IsoMapElement >> addPolygon: points color: aColor [
 	"Add a child filling the polygon of screen points with aColor."
 
-	| topLeft |
-	topLeft := points inject: points first into: [ :m :p | m min: p ].
-	self addChild: (BlElement new
-		 geometry: (BlPolygonGeometry vertices: (points collect: [ :p | p - topLeft ]));
+	self addChild: ((self polygonElement: points)
 		 background: aColor;
-		 position: topLeft;
-		 extent: (points inject: points first into: [ :m :p | m max: p ]) - topLeft;
 		 yourself)
+]
+
+{ #category : 'picking' }
+IsoMapElement >> cellAt: aPoint [
+	"Answer the frontmost cell drawn at aPoint, in my local coordinates, or nil. A raised column hides the cells behind it."
+
+	| hit |
+	hit := nil.
+	map cellsDo: [ :cell | (self polygon: (self silhouetteOfCell: cell) includes: aPoint) ifTrue: [ hit := cell ] ].
+	^ hit
 ]
 
 { #category : 'colors' }
@@ -174,13 +191,49 @@ IsoMapElement >> colorOfTerrain: aSymbol at: aCell [
 		  ifFalse: [ base adjustBrightness: 0.03 ]
 ]
 
+{ #category : 'picking' }
+IsoMapElement >> entityAt: aPoint [
+	"Answer the frontmost entity drawn at aPoint, in my local coordinates, or nil."
+
+	^ map entitiesInDrawOrder reversed
+		  detect: [ :each | self polygon: (self silhouetteOfEntity: each) includes: aPoint ]
+		  ifNone: [ nil ]
+]
+
+{ #category : 'selection' }
+IsoMapElement >> hoverCell: aCellOrNil [
+	"Highlight the top face of a cell, or remove the highlight when given nil."
+
+	aCellOrNil = hoveredCell ifTrue: [ ^ self ].
+	hoveredCell := aCellOrNil.
+	hoverMarker ifNotNil: [ :m | m removeFromParent ].
+	hoverMarker := nil.
+	aCellOrNil ifNil: [ ^ self ].
+	hoverMarker := (self polygonElement: (self topOfCell: aCellOrNil))
+		               background: (Color yellow alpha: 0.35);
+		               border: (BlBorder paint: Color yellow width: 1);
+		               yourself.
+	self addChild: hoverMarker
+]
+
+{ #category : 'accessing' }
+IsoMapElement >> hoveredCell [
+
+	^ hoveredCell
+]
+
 { #category : 'initialization' }
 IsoMapElement >> initialize [
 
 	super initialize.
 	projection := IsoProjection new.
 	levelHeight := 14.
-	self background: (Color r: 0.16 g: 0.17 b: 0.22)
+	selectionAction := [ :entity |  ].
+	self background: (Color r: 0.16 g: 0.17 b: 0.22).
+	self
+		addEventHandlerOn: BlMouseMoveEvent do: [ :event | self hoverCell: (self cellAt: event localPosition) ];
+		addEventHandlerOn: BlMouseLeaveEvent do: [ :event | self hoverCell: nil ];
+		addEventHandlerOn: BlClickEvent do: [ :event | self selectEntity: (self entityAt: event localPosition) ]
 ]
 
 { #category : 'converting' }
@@ -204,6 +257,32 @@ IsoMapElement >> map: anIsoMap [
 	self rebuild
 ]
 
+{ #category : 'geometry' }
+IsoMapElement >> polygon: points includes: aPoint [
+	"Answer whether aPoint lies inside or on the convex polygon whose vertices are points, in clockwise screen order."
+
+	^ (1 to: points size) allSatisfy: [ :i |
+		  | a b next cross |
+		  a := points at: i.
+		  next := (i \\ points size) + 1.
+		  b := points at: next.
+		  cross := ((b x - a x) * (aPoint y - a y)) - ((b y - a y) * (aPoint x - a x)).
+		  cross >= 0 ]
+]
+
+{ #category : 'building' }
+IsoMapElement >> polygonElement: points [
+	"Answer an element covering the polygon of screen points, positioned in my coordinates."
+
+	| topLeft |
+	topLeft := points inject: points first into: [ :m :p | m min: p ].
+	^ BlElement new
+		  geometry: (BlPolygonGeometry vertices: (points collect: [ :p | p - topLeft ]));
+		  position: topLeft;
+		  extent: (points inject: points first into: [ :m :p | m max: p ]) - topLeft;
+		  yourself
+]
+
 { #category : 'accessing' }
 IsoMapElement >> projection [
 
@@ -212,10 +291,14 @@ IsoMapElement >> projection [
 
 { #category : 'building' }
 IsoMapElement >> rebuild [
-	"Recreate my children in painter's order: each cell column back to front, the entities standing in front of it right after it, and all badges last."
+	"Recreate my children in painter's order: each cell column back to front, the entities standing in front of it right after it, and all badges last. Hover and selection are cleared."
 
 	| w h span maxLevel |
 	self removeChildren.
+	hoveredCell := nil.
+	selectedEntity := nil.
+	hoverMarker := nil.
+	selectionMarker := nil.
 	w := projection tileWidth.
 	h := projection tileHeight.
 	span := map extent x + map extent y.
@@ -226,4 +309,76 @@ IsoMapElement >> rebuild [
 		self addColumn: cell.
 		(map entitiesAt: cell) do: [ :each | self addEntityBox: each ] ].
 	map entitiesInDrawOrder do: [ :each | each hasBadge ifTrue: [ self addBadgeFor: each ] ]
+]
+
+{ #category : 'selection' }
+IsoMapElement >> selectEntity: anEntityOrNil [
+	"Outline an entity as selected, or clear the selection when given nil, and tell the selection action."
+
+	anEntityOrNil = selectedEntity ifTrue: [ ^ self ].
+	selectedEntity := anEntityOrNil.
+	selectionMarker ifNotNil: [ :m | m removeFromParent ].
+	selectionMarker := nil.
+	anEntityOrNil ifNotNil: [
+		selectionMarker := (self polygonElement: (self silhouetteOfEntity: anEntityOrNil))
+			                   border: (BlBorder paint: Color white width: 2);
+			                   yourself.
+		self addChild: selectionMarker ].
+	selectionAction value: anEntityOrNil
+]
+
+{ #category : 'accessing' }
+IsoMapElement >> selectedEntity [
+
+	^ selectedEntity
+]
+
+{ #category : 'geometry' }
+IsoMapElement >> silhouetteOfCell: aCell [
+	"Answer the outline of a cell column as seen on screen: its top face and its two side faces down to the ground."
+
+	| ground top |
+	ground := projection cornersOfCell: aCell.
+	top := self topOfCell: aCell.
+	^ {
+		  top first.
+		  top second.
+		  ground second.
+		  ground third.
+		  ground fourth.
+		  top fourth }
+]
+
+{ #category : 'geometry' }
+IsoMapElement >> silhouetteOfEntity: anEntity [
+	"Answer the outline of an entity box as seen on screen."
+
+	| p f base up |
+	p := anEntity position.
+	f := anEntity footprint.
+	base := self lift: (map baseHeightOf: anEntity).
+	up := 0 @ anEntity height negated.
+	^ {
+		  ((projection gridToScreen: p) + base + up).
+		  ((projection gridToScreen: p + (f x @ 0)) + base + up).
+		  ((projection gridToScreen: p + (f x @ 0)) + base).
+		  ((projection gridToScreen: p + f) + base).
+		  ((projection gridToScreen: p + (0 @ f y)) + base).
+		  ((projection gridToScreen: p + (0 @ f y)) + base + up) }
+]
+
+{ #category : 'geometry' }
+IsoMapElement >> topOfCell: aCell [
+	"Answer the four screen corners (top, right, bottom, left) of the top face of a cell column."
+
+	| up |
+	up := self lift: (map heightAt: aCell).
+	^ (projection cornersOfCell: aCell) collect: [ :p | p + up ]
+]
+
+{ #category : 'selection' }
+IsoMapElement >> whenSelectionChangedDo: aBlock [
+	"Evaluate aBlock with the newly selected entity, or nil, each time the selection changes."
+
+	selectionAction := aBlock
 ]

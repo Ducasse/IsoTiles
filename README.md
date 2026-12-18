@@ -7,7 +7,9 @@ A small isometric tile rendering system for [Pharo](https://pharo.org), built on
 
 IsoTiles draws a tile map in isometric projection: cells with terrain kinds and heights,
 entities standing on them as extruded boxes, and a badge (text and color) above each entity.
-The view pans by dragging and zooms with the mouse wheel around the pointer.
+The view pans by dragging and zooms with the mouse wheel around the pointer. Moving the mouse
+highlights the cell under it, and clicking selects a unit; picking takes tile heights, zoom and
+pan into account.
 
 ## Loading
 
@@ -34,7 +36,7 @@ IsoMapElement exampleArena.
 ## Building a map
 
 ```smalltalk
-| map |
+| map view |
 map := IsoMap new extent: 8 @ 8.
 map fill: (0 @ 3 corner: 7 @ 3) with: #water.
 map raise: (5 @ 5 corner: 6 @ 6) to: 3.
@@ -45,10 +47,18 @@ map addEntity: (IsoEntity new
 		 color: Color blue;
 		 badgeText: 'Knight  HP 48';
 		 yourself).
-(IsoMapView new map: map; yourself) openInSpace
+view := IsoMapView new map: map; yourself.
+view openInSpace
 ```
 
 Terrain kinds and their colors are listed in `IsoMapElement class>>terrainColors`.
+
+To react to clicks on units:
+
+```smalltalk
+view mapElement whenSelectionChangedDo: [ :entity |
+	entity ifNotNil: [ entity name traceCr ] ]
+```
 
 ## Main classes
 
