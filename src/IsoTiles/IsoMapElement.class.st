@@ -1,5 +1,5 @@
 "
-I am a Bloc element that draws an `IsoMap` in isometric projection: each cell as a column (two side faces and a coloured top raised by its height), the entities as extruded boxes standing on the cells, and a badge above each entity that has one.
+I am a Bloc element that draws an `IsoMap` in isometric projection: each cell as a column (two side faces and a coloured top raised by its height), the entities as sprites or extruded boxes standing on the cells, and a badge above each entity that has one.
 
 I also pick: moving the mouse highlights the cell under it (`hoveredCell`), and clicking selects the entity under it (`selectedEntity`), or clears the selection when clicking the ground. A selected unit shows the cells it can reach; clicking one slides the unit there along the shortest path, one cell every `stepDuration`.
 
@@ -13,7 +13,7 @@ IsoMapElement exampleArena
 
 - Every face and badge is a child `BlElement` with a polygon geometry. Children are added in painter's order (cell columns back to front, each followed by the entities standing in front of it, badges last) so no explicit z-index is needed and badges always stay on top.
 - Building children rather than drawing on a canvas keeps the code independent from the Bloc canvas backend.
-- Picking is geometric, not based on which child Bloc hit: `cellAt:` and `entityAt:` test the screen silhouette of each column or box and keep the frontmost one, so a raised column hides the cells behind it, as it does on screen.
+- Picking is geometric, not based on which child Bloc hit: `cellAt:` and `entityAt:` test the screen silhouette of each column, box or sprite rectangle and keep the frontmost one, so a raised column hides the cells behind it, as it does on screen.
 - Mouse positions come from `BlMouseEvent>>localPosition`, which undoes my transformation, so picking stays right when an `IsoMapView` zooms and pans me.
 - Terrain colors come from `IsoMapElement class>>terrainColors`; an unknown kind is drawn magenta so it shows up.
 
@@ -27,7 +27,7 @@ IsoMapElement exampleArena
 ## Implementation Notes
 
 - The child count grows with the number of cells (3 per cell plus 3 per entity); fine for a few thousand cells. Large maps should draw the terrain into one cached element.
-- A walking unit is not rebuilt: `slide:to:then:` animates its faces, badge and outline with a `BlNumberTransition`, and `place:after:` moves its faces in the drawing order, after the front one of the two cells during the slide and after the destination once there (`slotAfterCell:`). The terrain is left alone, so a step costs about 40 ms on a 100x100 map instead of a 450 ms rebuild, and the scene after a walk is pixel-identical to a rebuild.
+- A walking unit is not rebuilt: `slide:to:then:` animates its sprite or box faces, badge and outline with a `BlNumberTransition`, and `place:after:` moves its faces in the drawing order, after the front one of the two cells during the slide and after the destination once there (`slotAfterCell:`). The terrain is left alone, so a step costs about 40 ms on a 100x100 map instead of a 450 ms rebuild, and the scene after a walk is pixel-identical to a rebuild.
 - `cellAt:` tests every cell, which is linear in the map size; fine for mouse moves on small maps.
 - Panning an `IsoMapView` by dragging does not change the selection: Bloc turns the mouse-up that ends a drag into a drag end, not a click (`BlMouseProcessor>>handleMouseUp:`).
 "
@@ -114,6 +114,43 @@ IsoMapElement >> addBadgeFor: anEntity [
 ]
 
 { #category : 'building' }
+IsoMapElement >> addBoxOf: anEntity [
+	"Add an entity as an extruded box standing on its cells, and answer its pieces: left face, right face and roof."
+
+	| p f base up left front right back |
+	p := anEntity position.
+	f := anEntity footprint.
+	base := self lift: (map baseHeightOf: anEntity).
+	up := 0 @ anEntity height negated.
+	back := (projection gridToScreen: p) + base.
+	right := (projection gridToScreen: p + (f x @ 0)) + base.
+	front := (projection gridToScreen: p + f) + base.
+	left := (projection gridToScreen: p + (0 @ f y)) + base.
+	^ {
+		  (self
+			   addPolygon: {
+				   left.
+				   front.
+				   (front + up).
+				   (left + up) }
+			   color: (anEntity color adjustBrightness: -0.15)).
+		  (self
+			   addPolygon: {
+				   front.
+				   right.
+				   (right + up).
+				   (front + up) }
+			   color: (anEntity color adjustBrightness: -0.3)).
+		  (self
+			   addPolygon: {
+				   (back + up).
+				   (right + up).
+				   (front + up).
+				   (left + up) }
+			   color: anEntity color) }
+]
+
+{ #category : 'building' }
 IsoMapElement >> addColumn: aCell [
 	"Add a cell as a column: its left and right side faces down to the ground, then its top diamond. Remember its first piece, to place moving units, and its top face, for the markers."
 
@@ -140,40 +177,12 @@ IsoMapElement >> addColumn: aCell [
 ]
 
 { #category : 'building' }
-IsoMapElement >> addEntityBox: anEntity [
-	"Add an entity as an extruded box standing on its cells: left face, right face and roof, remembered so a move can slide them."
+IsoMapElement >> addEntity: anEntity [
+	"Add the pieces of an entity: its sprite when it has one, a box otherwise. Remember them so a move can slide them."
 
-	| p f base up left front right back |
-	p := anEntity position.
-	f := anEntity footprint.
-	base := self lift: (map baseHeightOf: anEntity).
-	up := 0 @ anEntity height negated.
-	back := (projection gridToScreen: p) + base.
-	right := (projection gridToScreen: p + (f x @ 0)) + base.
-	front := (projection gridToScreen: p + f) + base.
-	left := (projection gridToScreen: p + (0 @ f y)) + base.
-	entityPieces at: anEntity put: {
-		(self
-			 addPolygon: {
-				 left.
-				 front.
-				 (front + up).
-				 (left + up) }
-			 color: (anEntity color adjustBrightness: -0.15)).
-		(self
-			 addPolygon: {
-				 front.
-				 right.
-				 (right + up).
-				 (front + up) }
-			 color: (anEntity color adjustBrightness: -0.3)).
-		(self
-			 addPolygon: {
-				 (back + up).
-				 (right + up).
-				 (front + up).
-				 (left + up) }
-			 color: anEntity color) }
+	entityPieces at: anEntity put: (anEntity hasSprite
+		 ifTrue: [ { (self addSpriteOf: anEntity) } ]
+		 ifFalse: [ self addBoxOf: anEntity ])
 ]
 
 { #category : 'selection' }
@@ -197,6 +206,26 @@ IsoMapElement >> addPolygon: points color: aColor [
 
 	^ self addPiece: ((self polygonElement: points)
 		   background: aColor;
+		   yourself)
+]
+
+{ #category : 'building' }
+IsoMapElement >> addSpriteOf: anEntity [
+	"Add and answer the sprite of an entity, upright on its cells. The image keeps its own size and is scaled by a transformation, as an image background always draws at its own size; it stays sharp when zoomed in."
+
+	| area scale image |
+	area := self spriteBoundsOf: anEntity.
+	scale := anEntity height / anEntity sprite height.
+	image := anEntity sprite asElement.
+	image transformDo: [ :t |
+		t
+			topLeftOrigin;
+			scaleBy: scale ].
+	^ self addPiece: (BlElement new
+		   extent: area extent;
+		   position: area origin;
+		   clipChildren: false;
+		   addChild: image;
 		   yourself)
 ]
 
@@ -435,7 +464,7 @@ IsoMapElement >> rebuild [
 	byFrontCell := map entitiesByFrontCell.
 	map cellsDo: [ :cell |
 		self addColumn: cell.
-		(byFrontCell at: cell ifAbsent: [ #(  ) ]) do: [ :each | self addEntityBox: each ] ].
+		(byFrontCell at: cell ifAbsent: [ #(  ) ]) do: [ :each | self addEntity: each ] ].
 	map entitiesInDrawOrder do: [ :each |
 		each hasBadge ifTrue: [
 			self addBadgeFor: each.
@@ -533,6 +562,23 @@ IsoMapElement >> showSelection: anEntityOrNil [
 	isMoving ifFalse: [ self showReachOf: anEntityOrNil ]
 ]
 
+{ #category : 'picking' }
+IsoMapElement >> silhouetteOfBoxOf: anEntity [
+
+	| p f base up |
+	p := anEntity position.
+	f := anEntity footprint.
+	base := self lift: (map baseHeightOf: anEntity).
+	up := 0 @ anEntity height negated.
+	^ {
+		  ((projection gridToScreen: p) + base + up).
+		  ((projection gridToScreen: p + (f x @ 0)) + base + up).
+		  ((projection gridToScreen: p + (f x @ 0)) + base).
+		  ((projection gridToScreen: p + f) + base).
+		  ((projection gridToScreen: p + (0 @ f y)) + base).
+		  ((projection gridToScreen: p + (0 @ f y)) + base + up) }
+]
+
 { #category : 'geometry' }
 IsoMapElement >> silhouetteOfCell: aCell [
 	"Answer the outline of a cell column as seen on screen: its top face and its two side faces down to the ground."
@@ -551,20 +597,17 @@ IsoMapElement >> silhouetteOfCell: aCell [
 
 { #category : 'geometry' }
 IsoMapElement >> silhouetteOfEntity: anEntity [
-	"Answer the outline of an entity box as seen on screen."
+	"Answer the outline of an entity as seen on screen: the rectangle of its sprite, or the outline of its box."
 
-	| p f base up |
-	p := anEntity position.
-	f := anEntity footprint.
-	base := self lift: (map baseHeightOf: anEntity).
-	up := 0 @ anEntity height negated.
-	^ {
-		  ((projection gridToScreen: p) + base + up).
-		  ((projection gridToScreen: p + (f x @ 0)) + base + up).
-		  ((projection gridToScreen: p + (f x @ 0)) + base).
-		  ((projection gridToScreen: p + f) + base).
-		  ((projection gridToScreen: p + (0 @ f y)) + base).
-		  ((projection gridToScreen: p + (0 @ f y)) + base + up) }
+	^ anEntity hasSprite
+		  ifTrue: [
+			  (self spriteBoundsOf: anEntity) in: [ :b |
+				  {
+					  b topLeft.
+					  b topRight.
+					  b bottomRight.
+					  b bottomLeft } ] ]
+		  ifFalse: [ self silhouetteOfBoxOf: anEntity ]
 ]
 
 { #category : 'movement' }
@@ -598,6 +641,16 @@ IsoMapElement >> slotAfterCell: aCell [
 	next ifNotNil: [ ^ self children indexOf: (firstPieces at: next) ].
 	selectionMarker ifNotNil: [ :marker | ^ self children indexOf: marker ].
 	^ self childrenCount - badgeCount + 1
+]
+
+{ #category : 'building' }
+IsoMapElement >> spriteBoundsOf: anEntity [
+	"Answer where the sprite of an entity is drawn: `height` pixels high, in proportion, its bottom centered on the footprint."
+
+	| foot width |
+	foot := (projection gridToScreen: anEntity position + (anEntity footprint / 2)) + (self lift: (map baseHeightOf: anEntity)).
+	width := anEntity sprite width * anEntity height / anEntity sprite height.
+	^ foot - (width / 2 @ anEntity height) extent: width @ anEntity height
 ]
 
 { #category : 'accessing' }

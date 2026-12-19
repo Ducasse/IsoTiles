@@ -50,10 +50,10 @@ IsoMap class >> exampleArena [
 
 { #category : 'instances' }
 IsoMap class >> instanceArena [
-	"A tactics battle arena: a raised stone platform with steps, a high tower, a river, coloured special panels and two teams of units."
+	"A tactics battle arena: a raised stone platform with steps, a high tower, a river, coloured special panels, a team of aliens against a team of mines, and a gem to win."
 
 	<sampleInstance>
-	| map |
+	| map alien mine |
 	map := self new extent: 14 @ 14.
 	map fill: (0 @ 6 corner: 13 @ 7) with: #water.
 	map raise: (0 @ 6 corner: 13 @ 7) to: 0.
@@ -70,6 +70,8 @@ IsoMap class >> instanceArena [
 	map fill: (9 @ 1 corner: 11 @ 3) with: #redPanel.
 	map fill: (2 @ 9 corner: 4 @ 11) with: #bluePanel.
 	map fill: (9 @ 9 corner: 10 @ 10) with: #yellowPanel.
+	alien := IsoSprites alien.
+	mine := IsoSprites mine.
 	{
 		#( 'Knight  HP 48' 3 10 #( 0.25 0.45 0.95 ) ).
 		#( 'Mage  HP 30' 5 12 #( 0.35 0.55 1.0 ) ).
@@ -81,9 +83,19 @@ IsoMap class >> instanceArena [
 				 name: (row first copyUpTo: $ );
 				 badgeText: row first;
 				 position: (row at: 2) @ (row at: 3);
-				 height: 26;
+				 height: 44;
+				 sprite: ((row at: 4) last > 0.5
+					  ifTrue: [ alien ]
+					  ifFalse: [ mine ]);
 				 color: (Color r: (row at: 4) first g: ((row at: 4) at: 2) b: (row at: 4) last);
 				 yourself) ].
+	map addEntity: (IsoEntity new
+		 name: 'Gem';
+		 position: 11 @ 8;
+		 height: 32;
+		 moveRange: 0;
+		 sprite: IsoSprites gem;
+		 yourself).
 	^ map
 ]
 

@@ -11,7 +11,7 @@ IsoEntity exampleKnight
 
 ## Design Rationale
 
-- I am drawn as an extruded box (left face, right face, roof) so the prototype needs no sprite art; a sprite can replace the box later without changing the model.
+- I am drawn with my `sprite`, a `Form` standing upright on my cells and scaled to my `height` (`IsoSprites` ships a few), or without one as an extruded box (left face, right face, roof), so no art is required.
 - The badge is generic (a text and a color) rather than tied to a domain such as alerts or hit points: the client decides what it says.
 - `frontCell` is the cell of my footprint nearest to the viewer; `IsoMap>>entitiesAt:` uses it to place me in the painter's order.
 
@@ -34,7 +34,8 @@ Class {
 		'badgeColor',
 		'badgeText',
 		'moveRange',
-		'jump'
+		'jump',
+		'sprite'
 	],
 	#category : 'IsoTiles',
 	#package : 'IsoTiles'
@@ -133,6 +134,12 @@ IsoEntity >> hasBadge [
 ]
 
 { #category : 'accessing' }
+IsoEntity >> hasSprite [
+
+	^ sprite isNotNil
+]
+
+{ #category : 'accessing' }
 IsoEntity >> height [
 
 	^ height
@@ -223,4 +230,17 @@ IsoEntity >> printOn: aStream [
 		nextPut: $(;
 		nextPutAll: name;
 		nextPut: $)
+]
+
+{ #category : 'accessing' }
+IsoEntity >> sprite [
+
+	^ sprite
+]
+
+{ #category : 'accessing' }
+IsoEntity >> sprite: aFormOrNil [
+	"Set the image to draw me with, standing on my cells and `height` pixels high. With nil I am drawn as a box."
+
+	sprite := aFormOrNil
 ]

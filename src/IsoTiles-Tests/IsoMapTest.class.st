@@ -99,11 +99,11 @@ IsoMapTest >> testElementLiftsRaisedCell [
 { #category : 'tests' }
 IsoMapTest >> testEntitiesByFrontCellAgreesWithEntitiesAt [
 
-	| index |
-	index := IsoMap instanceArena entitiesByFrontCell.
-	IsoMap instanceArena in: [ :map |
-		map cellsDo: [ :cell | self assert: (index at: cell ifAbsent: [ #(  ) ]) asArray size equals: (map entitiesAt: cell) size ] ].
-	self assert: (index values inject: 0 into: [ :sum :each | sum + each size ]) equals: 6
+	| map index |
+	map := IsoMap instanceArena.
+	index := map entitiesByFrontCell.
+	map cellsDo: [ :cell | self assert: (index at: cell ifAbsent: [ #(  ) ]) asArray equals: (map entitiesAt: cell) asArray ].
+	self assert: (index values inject: 0 into: [ :sum :each | sum + each size ]) equals: map entities size
 ]
 
 { #category : 'tests' }

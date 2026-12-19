@@ -26,7 +26,8 @@ algorithm).
   face, then the top diamond raised by `heightAt: * 14` px. It also remembers that top face in
   `topFaces` for the hover marker.
 - Right after the cell, it draws the units whose front cell is that cell (`IsoMap>>entitiesAt:`).
-  `IsoMapElement>>addEntityBox:` adds three polygons, left face, right face and roof, standing on
+  `IsoMapElement>>addEntity:` adds its sprite if it has one, upright and centered on its cells and
+  scaled to its `height` (`addSpriteOf:`). Otherwise `addBoxOf:` adds three polygons, left face, right face and roof, standing on
   the highest cell under the unit.
 - Anything added later covers what came before. So a column in front hides the columns behind
   it, and a unit hides the cells behind it but is itself hidden by columns in front of it.

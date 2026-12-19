@@ -37,7 +37,7 @@ In `IsoMapElement`:
 ## Sliding without redrawing
 
 A step doesn't rebuild the scene. `IsoMapElement` remembers, for each unit, the elements of its
-three faces and of its badge (`entityPieces`, `entityBadges`), and for each cell its first piece
+sprite (or three box faces) and of its badge (`entityPieces`, `entityBadges`), and for each cell its first piece
 (`firstPieces`, in drawing order `cellSequence`). `slide:to:then:` then:
 
 1. moves the unit's faces in the drawing order, just after everything drawn for the front one

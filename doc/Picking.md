@@ -43,7 +43,8 @@ thin strip below it.
   `IsoMapElement>>polygon:includes:`. That method checks the point is on the inner side of all
   six edges, which works because the shape is convex. The last cell that contains the point is
   the one in front, so a tall column hides the cells behind it.
-- `IsoMapElement>>silhouetteOfEntity:` does the same for a unit's box, using its footprint,
+- `IsoMapElement>>silhouetteOfEntity:` does the same for a unit. With a sprite it is the
+  sprite's whole rectangle, transparent corners included; otherwise it is the unit's box, using its footprint,
   the height of the cell it stands on, and its own height. `IsoMapElement>>entityAt:` tests
   entities from front to back and answers the first hit.
 

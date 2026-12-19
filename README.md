@@ -6,7 +6,8 @@ A small isometric tile rendering system for [Pharo](https://pharo.org), built on
 ![A tactics battle arena rendered with IsoTiles](doc/arena.png)
 
 IsoTiles draws a tile map in isometric projection: cells with terrain kinds and heights,
-entities standing on them as extruded boxes, and a badge (text and color) above each entity.
+entities standing on them as sprites (or extruded boxes when they have none), and a badge (text
+and color) above each entity.
 The view pans by dragging and zooms with the mouse wheel around the pointer. Moving the mouse
 highlights the cell under it, and clicking selects a unit; picking takes tile heights, zoom and
 pan into account. A selected unit shows the cells it can reach (within its move range, not
@@ -45,8 +46,9 @@ map raise: (5 @ 5 corner: 6 @ 6) to: 3.
 map addEntity: (IsoEntity new
 		 name: 'Knight';
 		 position: 2 @ 5;
-		 height: 26;
+		 height: 44;
 		 color: Color blue;
+		 sprite: IsoSprites alien;
 		 badgeText: 'Knight  HP 48';
 		 moveRange: 3;
 		 jump: 1;
@@ -54,6 +56,9 @@ map addEntity: (IsoEntity new
 view := IsoMapView new map: map; yourself.
 view openInSpace
 ```
+
+A sprite is any `Form`, scaled to the entity's `height`; leave `sprite:` out to get a box in the
+entity's color.
 
 Terrain kinds and their colors are listed in `IsoMapElement class>>terrainColors`.
 
@@ -71,7 +76,14 @@ view mapElement whenSelectionChangedDo: [ :entity |
 | `IsoProjection` | Converts grid coordinates to screen coordinates and back |
 | `IsoMap` | The model: terrain kinds, cell heights and entities |
 | `IsoEntity` | A unit, building or prop, with a footprint, a height and a badge |
+| `IsoSprites` | The sprites shipped with the project: `alien`, `gem` and `mine` |
 | `IsoMapElement` | The Bloc element that draws a map in painter's order |
 | `IsoMapView` | A viewport that pans and zooms an `IsoMapElement` |
 
 How the projection works is explained in [doc/Projection.md](doc/Projection.md).
+
+## Credits
+
+The sprites come from [Kenney](https://kenney.nl)'s
+[Starter Kit Match-3](https://github.com/KenneyNL/Starter-Kit-Match-3), licensed
+[CC0](https://creativecommons.org/publicdomain/zero/1.0/).
