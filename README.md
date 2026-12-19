@@ -36,6 +36,11 @@ IsoMapView exampleArena.
 IsoMapElement exampleArena.
 ```
 
+Here the space is zoomed in on the alien team, with the Knight selected and the cells it can
+reach lit:
+
+![The alien team in the Bloc space, with the Knight selected](doc/alien-space.png)
+
 ## Building a map
 
 ```smalltalk
